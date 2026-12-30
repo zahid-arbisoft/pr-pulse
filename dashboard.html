@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PR Pulse</title>
+  <link rel="icon" href="icons/32.png">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/48.png" alt="" width="22" height="22">
+      <h1>PR Pulse</h1>
+      <span class="project" id="project" hidden></span>
+      <span class="viewer" id="viewer"></span>
+    </div>
+    <div class="search">
+      <input id="filter" type="search" placeholder="Filter PRs…  ( / )" aria-label="Filter PRs" autocomplete="off">
+    </div>
+    <div class="top-actions">
+      <span class="updated" id="updated"></span>
+      <button id="refresh" class="btn" title="Refresh now (r)">↻ Refresh</button>
+      <button id="open-settings" class="btn ghost" title="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main class="col-main">
+      <div id="worker-banner" class="banner info" hidden>
+        The background part of PR Pulse is still running an older version, so this page fetched your PRs itself.
+        Auto-refresh, the toolbar badge and notifications stay out of date until the extension is reloaded.
+        <button class="btn small" data-action="reload-extension">Reload extension</button>
+        <span class="muted small">This tab will close. Click the PR Pulse toolbar icon to open it again.</span>
+      </div>
+      <div id="banner" class="banner" hidden></div>
+      <div id="filters" class="chips" role="group" aria-label="Show only"></div>
+      <div class="list-toolbar">
+        <select id="repo" aria-label="Repository"><option value="">All repos</option></select>
+        <select id="sort" aria-label="Sort standalone PRs">
+          <option value="status">Sort standalone: status</option>
+          <option value="size">Sort standalone: size</option>
+          <option value="age">Sort standalone: oldest first</option>
+          <option value="updated">Sort standalone: recently updated</option>
+        </select>
+        <label class="check"><input type="checkbox" id="hide-drafts"> Hide drafts</label>
+        <span class="spacer"></span>
+        <span class="legend"><span class="t-good">✓ fine</span><span class="t-warn">● waiting</span><span class="t-bad">✕ needs fixing</span></span>
+        <button id="toggle-all" class="btn tiny ghost" title="Show or hide the details of every PR (e)">Expand all</button>
+      </div>
+      <div id="groups"></div>
+      <p class="foot">Read-only: PR Pulse only reads from GitHub. Keys: <kbd>/</kbd> filter · <kbd>r</kbd> refresh · <kbd>e</kbd> expand all · <kbd>Esc</kbd> clear</p>
+    </main>
+
+    <aside class="col-side" id="side"></aside>
+  </div>
+
+  <dialog id="settings">
+    <form method="dialog" id="settings-form">
+      <h2>Settings</h2>
+      <label>GitHub token
+        <input type="password" id="s-token" autocomplete="off" spellcheck="false" placeholder="github_pat_… or ghp_…">
+      </label>
+      <p class="hint">
+        Read-only is enough. Fine-grained: <b>Pull requests</b>, <b>Commit statuses</b>, <b>Actions</b>, <b>Metadata</b> = Read.
+        Classic: <code>repo</code>.
+        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create one</a>.
+        Stored only in this browser.
+      </p>
+      <label>Your PRs (search, scoped to the project)
+        <input type="text" id="s-search" spellcheck="false">
+      </label>
+      <label>Reviews for you (search, scoped to the project)
+        <input type="text" id="s-review-search" spellcheck="false">
+      </label>
+      <p class="hint">GitHub search syntax. Leave the reviews search empty to hide that card.</p>
+      <label>Project repo
+        <input type="text" id="s-project" spellcheck="false" placeholder="owner/repo">
+      </label>
+      <p class="hint">Only PRs and review requests in this repo are shown, and Desktop builds come from its workflows (named like <code>Build … Production (macOS)</code>). Leave empty for all repos, without builds.</p>
+      <label>Auto-refresh every (minutes)
+        <input type="number" id="s-refresh" min="1" max="120">
+      </label>
+      <label class="check-row"><input type="checkbox" id="s-notify"> Desktop notifications</label>
+      <p class="hint">When a PR becomes mergeable or approved, CI goes red, conflicts or change requests appear, someone requests your review, or a production build lands or fails.
+        <button type="button" class="btn tiny ghost" id="s-test-notify">Send a test</button></p>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn ghost" formnovalidate>Cancel</button>
+        <button value="save" class="btn primary">Save &amp; refresh</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>
