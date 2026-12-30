@@ -4,6 +4,13 @@ A read-only Chrome extension that shows all your open GitHub pull requests on on
 
 No build step, no dependencies, no server. The extension talks directly to the GitHub API with your own token.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png">
+  <img src="docs/screenshots/dashboard-light.png" alt="PR Pulse dashboard: two dependent stacks and three standalone PRs with their CI, conflict, review and comment status, next to a sidebar with an overview, recent changes, review requests and builds">
+</picture>
+
+<sub>Screenshots use made-up data. The dashboard follows your system's light or dark theme.</sub>
+
 - [Features](#features)
 - [Install](#install)
 - [GitHub token](#github-token)
@@ -28,6 +35,8 @@ Each PR is one row with the same status columns:
 | **Comments** | Open review threads, resolved threads and total comments |
 
 Under the title is the next step for that PR. Click a row for every reason it can't be merged yet, with links to failing checks, plus its branches and shortcut buttons.
+
+![The "CI failing" filter is on and one PR is expanded, listing every reason it can't be merged yet](docs/screenshots/pr-details.png)
 
 ### Stacks and dependencies
 
