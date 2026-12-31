@@ -61,11 +61,14 @@
       <label>GitHub token
         <input type="password" id="s-token" autocomplete="off" spellcheck="false" placeholder="github_pat_… or ghp_…">
       </label>
+      <p class="hint" id="s-token-saved" hidden>A token is saved. It is not shown here; paste a new one to replace it.
+        <button type="button" class="btn tiny ghost" id="s-token-remove">Remove token</button></p>
+      <p class="hint" id="s-token-removed" role="status" hidden>Token removed from this browser. Revoke it on GitHub too if you no longer need it.</p>
       <p class="hint">
         Read-only is enough. Fine-grained: <b>Pull requests</b>, <b>Commit statuses</b>, <b>Actions</b>, <b>Metadata</b> = Read.
         Classic: <code>repo</code>.
         <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create one</a>.
-        Stored only in this browser.
+        Stored only in this browser, unencrypted: use a read-only token with an expiry date.
       </p>
       <label>Your PRs (search, scoped to the project)
         <input type="text" id="s-search" spellcheck="false">

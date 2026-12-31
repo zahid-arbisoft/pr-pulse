@@ -200,19 +200,32 @@ function toast(text) {
 
 async function openSettings() {
   const s = await getSettings();
-  $('s-token').value = s.token;
+  // The saved token is never put back into the page, so it can't be revealed from this dialog.
+  $('s-token').value = '';
+  $('s-token-saved').hidden = !s.token;
+  $('s-token-removed').hidden = true;
   $('s-search').value = s.search;
   $('s-review-search').value = s.reviewSearch;
   $('s-project').value = s.project;
   $('s-refresh').value = s.refreshMinutes;
   $('s-notify').checked = !!s.notify;
+  $('settings').returnValue = ''; // else Esc would repeat an earlier "save"
   $('settings').showModal();
 }
 
+$('s-token-remove').addEventListener('click', async () => {
+  state.settings = await saveSettings({ token: '' });
+  $('s-token').value = '';
+  $('s-token-saved').hidden = true;
+  $('s-token-removed').hidden = false;
+  chrome.runtime.sendMessage({ type: 'settings-changed' });
+});
 $('settings').addEventListener('close', async () => {
+  const typed = $('s-token').value.trim();
+  $('s-token').value = '';
   if ($('settings').returnValue !== 'save') return;
   state.settings = await saveSettings({
-    token: $('s-token').value.trim(),
+    ...(typed ? { token: typed } : {}), // empty = keep the saved one
     search: $('s-search').value.trim() || DEFAULT_SEARCH,
     reviewSearch: $('s-review-search').value.trim(),
     project: $('s-project').value.trim(),

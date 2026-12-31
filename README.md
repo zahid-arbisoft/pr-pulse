@@ -88,7 +88,7 @@ Chrome notifications tell you when a PR becomes mergeable or approved, CI goes r
 
 ## Install
 
-Requires Chrome 116 or later.
+Requires Chrome 119 or later.
 
 1. Get the code:
 
@@ -132,7 +132,9 @@ If the token can't see something, the dashboard says so and shows what it could 
 ## Privacy and security
 
 - **Read-only.** PR Pulse sends only GraphQL queries and REST `GET` requests. The GraphQL client refuses mutations and subscriptions.
-- **Your token stays in your browser.** It is kept in `chrome.storage.local`, which Chrome does not encrypt, and is used only to call GitHub. Use a read-only token with an expiry date.
+- **Your token stays in your browser.** It is kept in `chrome.storage.local`, which Chrome does not encrypt, and is used only to call GitHub. Use a dedicated, read-only token with an expiry date. Settings never shows the saved token again; **Remove token** deletes it from the browser, and you can revoke it [on GitHub](https://github.com/settings/tokens).
+- **Cached data is not encrypted either.** PR titles, branch names and reviewer names, including those from private repos, are stored the same way. Removing the extension deletes them.
+- **Limited connections.** The extension's content security policy only lets it contact the GitHub API and the server GitHub uses for Actions logs.
 - **No analytics and no third-party server.**
 
 | Chrome permission | Why |
