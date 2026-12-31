@@ -453,6 +453,7 @@ a.stat:hover { border-color: var(--border); text-decoration: none; }
 .foot { color: var(--muted); font-size: 12px; text-align: center; margin: 4px 0 0; }
 
 /* ---------- settings dialog ---------- */
+dialog [hidden] { display: none !important; }
 dialog {
   border: 1px solid var(--border); border-radius: 12px; padding: 0; width: min(540px, calc(100vw - 32px));
   background: var(--panel); color: var(--text);
@@ -467,6 +468,8 @@ dialog input[type=text], dialog input[type=password], dialog input[type=number] 
   border: 1px solid var(--border); background: var(--bg); color: var(--text);
 }
 .hint { margin: -4px 0 4px; color: var(--muted); font-size: 12px; }
+.hint-actions { display: flex; gap: 6px; margin-top: 6px; }
+.lock-error { margin: 0; color: var(--red); font-size: 13px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
 /* ---------- toast ---------- */

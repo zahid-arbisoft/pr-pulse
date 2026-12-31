@@ -131,6 +131,14 @@ async function refresh() {
   if (inFlight) return inFlight;
   inFlight = (async () => {
     const settings = await getSettings();
+    if (settings.tokenState === 'locked') {
+      // Nothing can be fetched until the passphrase is typed in the dashboard.
+      await patchCache({ error: null, refreshing: false });
+      await chrome.action.setBadgeText({ text: 'lock' });
+      await chrome.action.setBadgeBackgroundColor({ color: '#6e7781' });
+      await chrome.action.setTitle({ title: 'PR Pulse is locked. Click to type your passphrase.' });
+      return;
+    }
     if (!settings.token) {
       await patchCache({ error: 'Add a GitHub token in Settings to get started.', refreshing: false });
       await setBadge(null, null);
@@ -186,7 +194,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg?.type === 'settings-changed') {
     // New queries/repo would otherwise show up as a flood of "new"/"merged" events.
-    chrome.storage.local.remove('lastSnapshot')
+    // A refresh already running still uses the old settings, so let it finish first.
+    Promise.resolve(inFlight).then(() => chrome.storage.local.remove('lastSnapshot'))
       .then(scheduleAlarm).then(refresh).then(() => sendResponse({ ok: true }));
     return true;
   }

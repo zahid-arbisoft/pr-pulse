@@ -99,7 +99,7 @@ Requires Chrome 119 or later.
 2. Open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick the `pr-pulse` folder.
 4. Click the PR Pulse toolbar icon. The dashboard opens in a tab with the Settings dialog.
-5. Paste a [GitHub token](#github-token) and save.
+5. Paste a [GitHub token](#github-token), save, and choose a passphrase to encrypt it with.
 
 **To update:** run `git pull`, then click the reload icon on the PR Pulse card in `chrome://extensions`. Reloading only the dashboard tab leaves the old background worker running.
 
@@ -122,7 +122,7 @@ If the token can't see something, the dashboard says so and shows what it could 
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| **GitHub token** | empty | See above |
+| **GitHub token** | empty | See above. Also has **Lock now**, **Change passphrase** and **Remove token** |
 | **Your PRs** | `is:pr is:open author:@me archived:false` | Any GitHub search works, e.g. add `org:my-org` |
 | **Reviews for you** | PRs where your review is requested | Leave empty to hide the card |
 | **Project repo** | empty (all repos) | Set to `owner/repo` to limit both searches to one repo and turn on Desktop builds |
@@ -132,14 +132,20 @@ If the token can't see something, the dashboard says so and shows what it could 
 ## Privacy and security
 
 - **Read-only.** PR Pulse sends only GraphQL queries and REST `GET` requests. The GraphQL client refuses mutations and subscriptions.
-- **Your token stays in your browser.** It is kept in `chrome.storage.local`, which Chrome does not encrypt, and is used only to call GitHub. Use a dedicated, read-only token with an expiry date. Settings never shows the saved token again; **Remove token** deletes it from the browser, and you can revoke it [on GitHub](https://github.com/settings/tokens).
-- **Cached data is not encrypted either.** PR titles, branch names and reviewer names, including those from private repos, are stored the same way. Removing the extension deletes them.
+- **Your token stays in your browser.** It is used only to call GitHub.
+- **The saved token is encrypted** with a passphrase you choose (AES-256-GCM, key from PBKDF2-SHA-256 with 600,000 iterations). You type the passphrase once each time Chrome starts or the extension reloads. Until then nothing refreshes, and the toolbar badge says "lock". The passphrase is never stored and can't be recovered; if you forget it, remove the token and add a new one.
+- **Updating from a version without the lock?** Create a new token and revoke the old one. The old token was saved unencrypted, and Chrome's files can keep a leftover copy for a while.
+- **What the lock can't stop.** While unlocked, the token is in Chrome's memory. Malware running under your account could read it there, or record you typing the passphrase. Use a dedicated, read-only token with an expiry date. Settings never shows the saved token again; **Remove token** deletes it from the browser, and you can revoke it [on GitHub](https://github.com/settings/tokens).
+
+![Unlock dialog: a passphrase box over the dashboard, which still shows the PRs from the last refresh](docs/screenshots/unlock.png)
+
+- **Cached PR data is not encrypted.** PR titles, branch names and reviewer names, including those from private repos, are stored as plain text and stay visible while locked. Removing the extension deletes them.
 - **Limited connections.** The extension's content security policy only lets it contact the GitHub API and the server GitHub uses for Actions logs.
 - **No analytics and no third-party server.**
 
 | Chrome permission | Why |
 | --- | --- |
-| `storage` | Settings and cached PR data |
+| `storage` | Settings, the encrypted token and cached PR data |
 | `alarms` | Periodic refresh |
 | `notifications` | Desktop notifications |
 | `https://api.github.com/*` | GitHub API |
@@ -159,6 +165,7 @@ The background service worker fetches from GitHub on a timer and saves the resul
 | `lib/builds.js` | Latest build per environment and OS |
 | `lib/changes.js` | Compares refreshes to find what changed |
 | `lib/store.js` | Settings and cache |
+| `lib/vault.js` | Token encryption and the passphrase lock |
 | `ui/prs.js` | Dependency map, stacks and PR rows |
 | `ui/side.js` | Sidebar cards |
 | `ui/util.js` | Formatting helpers |

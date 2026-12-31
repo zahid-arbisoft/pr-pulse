@@ -2,6 +2,7 @@ import { analyze, FLAGS } from './lib/analyze.js';
 import { DEFAULT_SEARCH } from './lib/github.js';
 import { fetchMyPRs } from './lib/github.js';
 import { getSettings, saveSettings, getAll, inProject, patchCache, scoped, DATA_VERSION } from './lib/store.js';
+import { MIN_PASSPHRASE, protectToken, unlockToken, lockToken, removeToken } from './lib/vault.js';
 import { $, esc, ago } from './ui/util.js';
 import { renderGroups, prsForTarget } from './ui/prs.js';
 import { summaryCard, changesCard, reviewsCard, buildsCard } from './ui/side.js';
@@ -77,11 +78,19 @@ function renderHeader() {
   const banner = $('banner');
   const uniq = [...new Set(c?.warnings || [])];
   const warnings = uniq.length ? `Partial results: ${uniq.slice(0, 3).join('; ')}${uniq.length > 3 ? ` (+${uniq.length - 3} more)` : ''}` : '';
-  if (c?.error || warnings) {
+  if (state.settings?.tokenState === 'locked') {
+    banner.hidden = false;
+    banner.className = 'banner info';
+    banner.innerHTML = 'PR Pulse is locked, so this list is from the last refresh. <button class="btn small" data-action="unlock">Unlock</button>';
+  } else if (state.settings?.tokenState === 'plain' && !c?.error) {
+    banner.hidden = false;
+    banner.className = 'banner info';
+    banner.innerHTML = 'Your GitHub token is saved unencrypted. <button class="btn small" data-action="protect">Set a passphrase</button>';
+  } else if (c?.error || warnings) {
     banner.hidden = false;
     banner.className = c?.error ? 'banner' : 'banner info';
     banner.innerHTML = esc(c?.error || warnings) +
-      (!state.settings?.token ? ' <button class="btn small" data-action="open-settings">Open settings</button>' : '');
+      (state.settings?.tokenState === 'none' ? ' <button class="btn small" data-action="open-settings">Open settings</button>' : '');
   } else {
     banner.hidden = true;
   }
@@ -167,6 +176,7 @@ async function workerIsCurrent() {
 
 let refreshing = null;
 function refreshNow() {
+  if (state.settings?.tokenState === 'locked') { openLock('unlock'); return null; }
   refreshing ||= (async () => {
     if (await workerIsCurrent()) {
       state.staleWorker = false;
@@ -196,13 +206,100 @@ function toast(text) {
   toast.timer = setTimeout(() => { t.hidden = true; }, 1600);
 }
 
+// ---------- passphrase lock ----------
+
+const lock = { mode: 'unlock', token: '' }; // token: waiting for a passphrase in 'create' mode
+
+// Chrome's storage files can keep overwritten data for a while, and an extension can't erase it.
+const PLAIN_NOTE = 'Your GitHub token is saved unencrypted, and Chrome may keep a leftover copy even after this. To be safe, create a new token on GitHub, paste it in Settings, and revoke this one. ';
+
+// mode 'unlock': type the passphrase. mode 'create': choose one for `token` (new, or already saved).
+function openLock(mode, token = '', text = '') {
+  if ($('lock').open) return;
+  Object.assign(lock, { mode, token });
+  const create = mode === 'create';
+  $('lock-title').textContent = create ? 'Choose a passphrase' : 'Unlock PR Pulse';
+  $('lock-text').textContent = create
+    ? `${text}The passphrase encrypts your GitHub token on this computer. You type it once each time Chrome starts. It can't be recovered, so if you forget it you will need a new token.`
+    : 'Type your passphrase to refresh your PRs. PR Pulse stays unlocked until Chrome quits.';
+  $('lock-label').textContent = create ? `Passphrase (at least ${MIN_PASSPHRASE} characters; a few random words work well)` : 'Passphrase';
+  $('lock-again-row').hidden = !create;
+  $('lock-forgot').hidden = create;
+  $('lock-ok').textContent = create ? 'Encrypt token' : 'Unlock';
+  $('lock').showModal();
+}
+
+function lockError(text) {
+  $('lock-error').textContent = text;
+  $('lock-error').hidden = !text;
+}
+
+$('lock').addEventListener('close', () => {
+  lock.token = '';
+  $('lock-pass').value = '';
+  $('lock-again').value = '';
+  lockError('');
+});
+$('lock-cancel').addEventListener('click', () => $('lock').close());
+
+$('lock-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if ($('lock-ok').disabled) return;
+  const pass = $('lock-pass').value;
+  const { mode, token } = lock;
+  if (mode === 'create') {
+    if (pass.length < MIN_PASSPHRASE) return lockError(`Use at least ${MIN_PASSPHRASE} characters.`);
+    if (pass !== $('lock-again').value) return lockError('The two passphrases are different.');
+  }
+  lockError('');
+  $('lock-ok').disabled = true;
+  try {
+    if (mode === 'create') {
+      const changed = token !== state.settings.token;
+      await protectToken(token, pass);
+      state.settings = await getSettings();
+      if (changed) chrome.runtime.sendMessage({ type: 'settings-changed' });
+      toast('Token encrypted');
+    } else {
+      if (!await unlockToken(pass)) {
+        lockError('That passphrase is not right.');
+        $('lock-pass').select();
+        return;
+      }
+      state.settings = await getSettings();
+    }
+    $('lock').close();
+    render();
+    refreshNow();
+  } catch (err) {
+    lockError(`Something went wrong: ${err.message}`);
+  } finally {
+    $('lock-ok').disabled = false;
+  }
+});
+
+$('lock-forgot').addEventListener('click', () => {
+  $('lock').close();
+  openSettings();
+});
+
 // ---------- settings ----------
+
+const TOKEN_STATE = {
+  unlocked: 'A token is saved, encrypted with your passphrase.',
+  locked: 'A token is saved and locked. If you forgot the passphrase, remove the token and add a new one.',
+  plain: 'A token is saved, but not encrypted.',
+};
 
 async function openSettings() {
   const s = await getSettings();
   // The saved token is never put back into the page, so it can't be revealed from this dialog.
   $('s-token').value = '';
-  $('s-token-saved').hidden = !s.token;
+  $('s-token-saved').hidden = s.tokenState === 'none';
+  $('s-token-state').textContent = TOKEN_STATE[s.tokenState] || '';
+  $('s-lock').hidden = s.tokenState !== 'unlocked';
+  $('s-passphrase').hidden = s.tokenState === 'locked';
+  $('s-passphrase').textContent = s.tokenState === 'plain' ? 'Set a passphrase' : 'Change passphrase';
   $('s-token-removed').hidden = true;
   $('s-search').value = s.search;
   $('s-review-search').value = s.reviewSearch;
@@ -214,18 +311,30 @@ async function openSettings() {
 }
 
 $('s-token-remove').addEventListener('click', async () => {
-  state.settings = await saveSettings({ token: '' });
+  await removeToken();
+  state.settings = await getSettings();
   $('s-token').value = '';
   $('s-token-saved').hidden = true;
   $('s-token-removed').hidden = false;
   chrome.runtime.sendMessage({ type: 'settings-changed' });
+});
+$('s-lock').addEventListener('click', async () => {
+  await lockToken();
+  state.settings = await getSettings();
+  $('settings').close('');
+  render();
+  chrome.runtime.sendMessage({ type: 'refresh' }); // updates the toolbar badge
+});
+$('s-passphrase').addEventListener('click', async () => {
+  const { token, tokenState } = await getSettings();
+  $('settings').close('');
+  openLock('create', token, tokenState === 'plain' ? PLAIN_NOTE : '');
 });
 $('settings').addEventListener('close', async () => {
   const typed = $('s-token').value.trim();
   $('s-token').value = '';
   if ($('settings').returnValue !== 'save') return;
   state.settings = await saveSettings({
-    ...(typed ? { token: typed } : {}), // empty = keep the saved one
     search: $('s-search').value.trim() || DEFAULT_SEARCH,
     reviewSearch: $('s-review-search').value.trim(),
     project: $('s-project').value.trim(),
@@ -234,6 +343,7 @@ $('settings').addEventListener('close', async () => {
   });
   render();
   chrome.runtime.sendMessage({ type: 'settings-changed' });
+  if (typed) openLock('create', typed); // saved only once it can be encrypted; empty = keep the saved one
 });
 $('s-test-notify').addEventListener('click', () => chrome.runtime.sendMessage({ type: 'test-notification' }));
 
@@ -314,6 +424,10 @@ document.addEventListener('click', async (e) => {
     renderSide();
   } else if (action === 'reload-extension') {
     chrome.runtime.reload(); // restarts the background worker; Chrome closes this tab
+  } else if (action === 'unlock') {
+    openLock('unlock');
+  } else if (action === 'protect') {
+    openLock('create', state.settings.token, PLAIN_NOTE);
   } else if (action === 'open-settings') {
     openSettings();
   }
@@ -332,7 +446,7 @@ for (const id of ['repo', 'sort', 'hide-drafts']) {
 }
 
 document.addEventListener('keydown', (e) => {
-  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) || $('settings').open;
+  const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) || $('settings').open || $('lock').open;
   if (e.key === 'Escape' && document.activeElement === $('filter')) {
     $('filter').value = '';
     $('filter').blur();
@@ -353,10 +467,10 @@ function markSeenOnLeave() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') markSeenOnLeave(); });
 window.addEventListener('pagehide', markSeenOnLeave);
 
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local') return;
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area === 'session' ? !changes.token : area !== 'local') return;
   let dirty = false;
-  if (changes.settings) { state.settings = changes.settings.newValue; dirty = true; }
+  if (changes.settings || changes.tokenBox || changes.token) { state.settings = await getSettings(); dirty = true; }
   if (changes.cache) { state.cache = changes.cache.newValue; dirty = true; }
   if (changes.reviews) { state.reviews = changes.reviews.newValue; dirty = true; }
   if (changes.builds) { state.builds = changes.builds.newValue; dirty = true; }
@@ -376,9 +490,10 @@ setInterval(() => { renderHeader(); renderSide(); }, 60000);
   state.changes = all.changes || [];
   state.lastSeenAt = all.lastSeenAt || 0;
   render();
-  if (!state.settings.token) {
-    openSettings();
-    return;
+  if (state.settings.tokenState === 'none') { openSettings(); return; }
+  if (state.settings.tokenState === 'locked') { openLock('unlock'); return; }
+  if (state.settings.tokenState === 'plain') {
+    openLock('create', state.settings.token, PLAIN_NOTE);
   }
   const staleMs = state.settings.refreshMinutes * 60000;
   // Data saved by an older version lacks fields this page needs, so it is refetched at once.
