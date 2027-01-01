@@ -46,7 +46,7 @@ function matches(pr) {
   if ($('hide-drafts').checked && pr.isDraft) return false;
   if (state.flagFilter && !FLAGS[state.flagFilter].test(pr)) return false;
   if (!q) return true;
-  return [pr.title, pr.repo, pr.head, pr.base, `#${pr.number}`].some((s) => s.toLowerCase().includes(q));
+  return [pr.title, pr.repo, pr.head, pr.base, `#${pr.number}`, ...pr.labels.map((l) => l.name)].some((s) => s.toLowerCase().includes(q));
 }
 
 // Latest unseen change per key (PR id or "env:os"), for row markers.
@@ -70,7 +70,7 @@ function renderHeader() {
   $('project').textContent = project ? project.split('/')[1] : '';
   $('project').title = project || '';
   $('updated').textContent = c?.refreshing ? 'Refreshing…' : c?.fetchedAt ? `Updated ${ago(c.fetchedAt)}` : '';
-  $('refresh').disabled = !!c?.refreshing;
+  $('refresh').disabled = !!c?.refreshing && state.settings?.tokenState !== 'locked'; // locked: it opens the unlock dialog
   document.title = state.model?.stats.mergeable ? `(${state.model.stats.mergeable}) PR Pulse` : 'PR Pulse';
 
   $('worker-banner').hidden = !state.staleWorker;
@@ -125,7 +125,7 @@ function renderFilters() {
     <button class="stage-chip ${tone && n ? `t-${tone}` : ''} ${state.flagFilter === key ? 'active' : ''} ${n ? '' : 'zero'}"
       data-flag="${key || ''}" aria-pressed="${state.flagFilter === key}">${esc(label)} <b>${n}</b></button>`;
   $('filters').innerHTML = `<span class="chips-label">Show</span>${chip(null, 'All PRs', stats.open, '')}` +
-    Object.entries(FLAGS).map(([k, f]) => chip(k, f.label, stats.flags[k], f.tone)).join('');
+    Object.entries(FLAGS).filter(([, f]) => !f.mergify || stats.mergify).map(([k, f]) => chip(k, f.label, stats.flags[k], f.tone)).join('');
 }
 
 function renderSide() {

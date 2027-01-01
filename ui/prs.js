@@ -65,6 +65,54 @@ const cell = (name, c) => `
     <span class="cell-main">${esc(c.text)}</span>${c.sub ? `<span class="cell-sub">${esc(c.sub)}</span>` : ''}
   </span>`;
 
+// ---------- Mergify and labels ----------
+
+const clock = (ts) => new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const some = (list, n = 2) => list.slice(0, n).join(', ') + (list.length > n ? ` +${list.length - n} more` : '');
+
+// { tone, text, full } for a PR's Mergify status.
+function mergifyStatus(m) {
+  const after = m.after.length ? `after ${m.after.length > 2 ? `${m.after.length} other PRs` : m.after.join(', ')}` : '';
+  // In a stack the base branch changes by itself once the PRs below are merged.
+  const todo = m.after.length ? m.waiting.filter((w) => !w.startsWith('base branch')) : m.waiting;
+  const needs = [todo.length ? `needs ${some(todo)}` : '', after].filter(Boolean).join(' · ');
+  if (m.state === 'queued') {
+    const batch = m.batch?.target ? ` (${m.batch.size} of ${m.batch.target})` : '';
+    const when = m.eta ? `merge expected around ${clock(m.eta)}`
+      : m.batch?.proceedsAt && new Date(m.batch.proceedsAt) > Date.now() ? `continues by ${clock(m.batch.proceedsAt)}` : '';
+    return { tone: 'good', text: ['in merge queue', m.step && m.step.toLowerCase() + (/\d/.test(m.step) ? '' : batch), when].filter(Boolean).join(' · ') };
+  }
+  if (m.state === 'dequeued') {
+    const broken = m.failedChecks.length || /conflict|failed|timed out/.test(m.reason);
+    return { tone: broken ? 'bad' : 'warn', text: [`left the merge queue${m.since ? ` ${ago(m.since)}` : ''}`, needs && /conditions/.test(m.reason) ? '' : m.reason, needs].filter(Boolean).join(' · ') };
+  }
+  if (m.state === 'held') return { tone: 'none', text: [`not queueing (label ${m.heldBy.join(', ')})`, needs].filter(Boolean).join(' · ') };
+  if (m.state === 'waiting') return { tone: 'warn', text: `not queued yet · ${needs}` };
+  return { tone: 'none', text: 'not in the merge queue' };
+}
+
+const labelChip = (l) => `<span class="label-chip"><i style="background:#${/^[0-9a-f]{6}$/i.test(l.color) ? l.color : '888888'}"></i>${esc(l.name)}</span>`;
+
+function tagsLine(pr) {
+  const m = pr.mergify && mergifyStatus(pr.mergify);
+  if (!m && !pr.labels.length) return '';
+  return `<span class="row-tags">${m ? `<span class="mq t-${m.tone}" title="Mergify: ${esc(m.text)}"><b>Mergify</b> ${esc(m.text)}</span>` : ''}${pr.labels.map(labelChip).join('')}</span>`;
+}
+
+function mergifyDetails(pr) {
+  const m = pr.mergify;
+  if (!m) return '';
+  const list = (title, items) => (items.length ? `<div>${title}: ${items.map((x) => `<code>${esc(x)}</code>`).join(', ')}</div>` : '');
+  return `
+      <div class="mq-details">
+        <div><b>Mergify</b> ${esc(mergifyStatus(m).text)}${m.url ? ` ${link(m.url, 'Mergify dashboard ↗')}` : ''}</div>
+        ${list('Checks that failed in the queue', m.failedChecks)}
+        ${list('Kept out by label', m.heldBy)}
+        ${list('Still needed', m.waiting)}
+        ${list('Has to merge first', m.after)}
+      </div>`;
+}
+
 const COLS = `
   <div class="cols" aria-hidden="true">
     <span></span><span>Pull request</span><span>CI checks</span><span>Conflicts</span>
@@ -112,11 +160,11 @@ function details(pr) {
     `<span>${plural(pr.changedFiles, 'file')}</span>`,
     `<span>opened ${ago(pr.createdAt)} · updated ${ago(pr.updatedAt)}</span>`,
   ].filter(Boolean).join('');
-  const labels = pr.labels.map((l) => `<span class="label-chip" style="border-color:#${esc(l.color)}">${esc(l.name)}</span>`).join('');
   return `
     <div class="row-details">
       ${reasonsList(pr)}
-      <div class="facts">${facts}${labels}</div>
+      ${mergifyDetails(pr)}
+      <div class="facts">${facts}</div>
       <div class="row-actions">
         ${link(pr.url, 'Open PR ↗', 'btn small')}
         ${link(`${pr.url}/checks`, 'Checks ↗', 'btn small ghost')}
@@ -130,6 +178,7 @@ function details(pr) {
 
 // One line under the title: what has to happen next.
 function nextStep(pr) {
+  if (pr.stage === 'queue' && pr.mergify?.state === 'queued') return 'Nothing to do. Mergify will merge it.';
   if (pr.verdict === 'mergeable') return 'Ready to merge';
   const own = pr.reasons.find((x) => x.severity === 'block' && x.stage !== 'stack');
   if (own) return own.text;
@@ -178,6 +227,7 @@ export function prRow(pr, ctx, { step = null } = {}) {
         </span>
       </span>
       <span class="chev">${open ? '▾' : '▸'}</span>
+      ${tagsLine(pr)}
     </div>
     ${open ? details(pr) : ''}
   </div>`;

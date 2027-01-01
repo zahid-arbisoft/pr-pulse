@@ -38,6 +38,22 @@ Under the title is the next step for that PR. Click a row for every reason it ca
 
 ![The "CI failing" filter is on and one PR is expanded, listing every reason it can't be merged yet](docs/screenshots/pr-details.png)
 
+Labels are shown under each PR, and the filter box finds them too.
+
+### Mergify merge queue
+
+If a repo uses [Mergify](https://mergify.com), each PR also shows what Mergify is doing with it:
+
+| Status | Meaning |
+| --- | --- |
+| **in merge queue** | The current step, batch size, and expected time when Mergify gives one |
+| **left the merge queue** | When and why, e.g. failed checks or a conflict, and what is needed to get back in |
+| **not queued yet** | What it is waiting for: approval, checks, or other PRs that have to merge first |
+| **not queueing (label …)** | A label in your Mergify rules keeps it out |
+| **not in the merge queue** | Mergify is active, but no status or open requirement was found |
+
+Expand a PR for the full list and a link to Mergify's dashboard. There are also filters for PRs that are in the queue or left it. Nothing needs to be set up, and without Mergify none of this appears.
+
 ### Stacks and dependencies
 
 PR Pulse reads GitHub's native stacks (`gh stack`, shown at `github.com/<owner>/<repo>/stack/<n>`).
@@ -109,7 +125,7 @@ The extension only needs read access. A [fine-grained token](https://github.com/
 
 | Permission | Used for |
 | --- | --- |
-| Pull requests | PRs, reviews, comments and stacks |
+| Pull requests | PRs, labels, reviews, comments, stacks and Mergify's comments |
 | Commit statuses | CI status |
 | Actions | Workflow names on checks, and Desktop builds |
 | Metadata | Required by GitHub, selected automatically |
@@ -165,6 +181,7 @@ The background service worker fetches from GitHub on a timer and saves the resul
 | `lib/builds.js` | Latest build per environment and OS |
 | `lib/changes.js` | Compares refreshes to find what changed |
 | `lib/store.js` | Settings and cache |
+| `lib/mergify.js` | Reads Mergify's status from its checks and comments |
 | `lib/vault.js` | Token encryption and the passphrase lock |
 | `ui/prs.js` | Dependency map, stacks and PR rows |
 | `ui/side.js` | Sidebar cards |
@@ -177,6 +194,10 @@ This card appears when **Project repo** is set. It is meant for repos that build
 - **Workflows** are matched by name: it must contain "build", "prod" or "stag", and "mac", "win" or "linux", e.g. `Build Desktop - Production (macOS)`.
 - **Latest build** is the newest of the last 10 runs whose `build…` job succeeded. A newer failed or running build is flagged.
 - **Version** comes from a job log line such as `Auto-bumped: 1.2.3 -> 1.2.4` or `Version pinned via workflow input: 1.2.4`. Without one, no version is found. Other formats can be added in `parseVersion` in `lib/builds.js`.
+
+### Mergify status
+
+Mergify's status comes from its own check runs and from the comments its bot posts. Comments are read only to find that status; their text is never saved. Mergify doesn't document these formats, so a change on their side could make the status incomplete, but the rest of the dashboard keeps working. Only the Mergify app on github.com is recognised for checks. Mergify's checks are left out of the CI column, because they stay "in progress" while Mergify waits.
 
 ### Limits
 

@@ -20,7 +20,7 @@ export function summaryCard(stats, active) {
   // One line per question: "does any PR have …?" Click to show only those PRs.
   const line = (flag, label, n, tone, unit) => `
     <button class="health-row ${n ? `t-${tone}` : 't-good'} ${active === flag ? 'active' : ''}" data-flag="${flag}" ${n ? '' : 'disabled'}>
-      <span class="health-ic">${n ? (tone === 'bad' ? '✕' : '!') : '✓'}</span>
+      <span class="health-ic">${n ? (tone === 'bad' ? '✕' : tone === 'good' ? '✓' : '!') : '✓'}</span>
       <span class="health-label">${label}</span>
       <span class="health-n">${n ? `${n} ${unit}${n === 1 ? '' : 's'}` : 'none'}</span>
     </button>`;
@@ -39,6 +39,8 @@ export function summaryCard(stats, active) {
       ${line('changes', 'Changes requested', f.changes, 'bad', 'PR')}
       ${line('comments', 'Open comment threads', stats.openThreads, 'warn', 'thread')}
       ${line('review', 'Waiting for review', f.review, 'warn', 'PR')}
+      ${stats.mergify ? line('queued', 'In the merge queue', f.queued, 'good', 'PR') : ''}
+      ${stats.mergify ? line('dequeued', 'Left the merge queue', f.dequeued, 'warn', 'PR') : ''}
     </div>
     <div class="muted small in-flight">Lines in flight ${lines(stats.additions, stats.deletions)}</div>`);
 }
